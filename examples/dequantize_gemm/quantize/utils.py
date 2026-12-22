@@ -52,7 +52,10 @@ def general_compress(lowprecision_weight, source_bits=4, storage_dtype=None):
 
     if storage_dtype is None:
         storage_dtype = torch.int8
+    if isinstance(source_bits, bool) or not isinstance(source_bits, int) or source_bits <= 0 or source_bits > 8 or 8 % source_bits != 0:
+        raise ValueError(f"source_bits must be a positive divisor of 8, got {source_bits}")
     elems_per_byte = 8 // source_bits
+    mask = (1 << source_bits) - 1
     if lowprecision_weight.dtype == torch.float16:
         lowprecision_weight = lowprecision_weight.to(torch.int8)
     int8_weight = torch.zeros(
@@ -62,7 +65,10 @@ def general_compress(lowprecision_weight, source_bits=4, storage_dtype=None):
     )
     for j in range(lowprecision_weight.shape[-1] // elems_per_byte):
         for k in range(elems_per_byte):
-            int8_weight[..., j] |= (lowprecision_weight[..., j * elems_per_byte + k] << (source_bits * k)).to(torch.int8)
+            elem = lowprecision_weight[..., j * elems_per_byte + k].to(torch.int8)
+            if source_bits < 8:
+                elem = elem & mask
+            int8_weight[..., j] |= elem << (source_bits * k)
 
     return int8_weight.to(storage_dtype)
 
